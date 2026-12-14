@@ -122,17 +122,9 @@ export default function HeroSection() {
             initial="hidden"
             animate="visible"
           >
-            <motion.span
-              variants={child(20)}
-              className="inline-flex items-center gap-2 rounded-full border border-forest/15 bg-forest/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-forest"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-gold" />
-              Cold-Pressed Daily · Accra
-            </motion.span>
-
             <motion.h1
               variants={child(32)}
-              className="mt-6 text-balance text-4xl font-extrabold leading-[1.03] tracking-tight text-neutral-charcoal sm:text-5xl md:text-6xl lg:text-5xl xl:text-6xl"
+              className="text-balance text-4xl font-extrabold leading-[1.03] tracking-tight text-neutral-charcoal sm:text-5xl md:text-6xl lg:text-5xl xl:text-6xl"
             >
               Pressed this morning.
               <br className="hidden sm:block" />
@@ -156,20 +148,13 @@ export default function HeroSection() {
               </span>
             </motion.h1>
 
-            <motion.p
-              variants={child(24)}
-              className="mt-6 max-w-md text-base leading-relaxed text-neutral-charcoal/70 md:text-lg"
-            >
-              Fresh cold-pressed juice, delivered to your door.
-            </motion.p>
-
             {/* Primary CTA — full-width on mobile, inline on desktop */}
             <motion.div variants={child(20)} className="mt-8">
               <Button
                 asChild
-                size="lg"
+                size="md"
                 showArrow
-                className="w-full rounded-full text-primary-foreground shadow-lg shadow-black/5 hover:shadow-xl sm:w-auto"
+                className="h-11 w-full rounded-full px-6 text-sm text-primary-foreground shadow-lg shadow-black/5 hover:shadow-xl sm:h-12 sm:w-auto sm:px-8 sm:text-base"
               >
                 <Link href="/products">Shop All Juices</Link>
               </Button>

@@ -762,7 +762,7 @@ export default function Checkout(): JSX.Element {
               <CardContent>
                 <p className="text-sm text-muted-foreground mb-2">
                   {promoDeliveryWindow()
-                    ? "Christmas preorders deliver between 1 and 31 December."
+                    ? "Christmas preorders deliver throughout December."
                     : "Pick a convenient date and time for your delivery"}
                 </p>
                 <Calendar24

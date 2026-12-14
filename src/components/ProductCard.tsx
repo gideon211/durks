@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { ShoppingCart, Loader2, CheckCircle2, Share2 } from "lucide-react";
+import { ShoppingCart, Loader2, CheckCircle2, Share2, Eye, Snowflake } from "lucide-react";
 import { Button } from "./ui/button";
-import { Badge } from "./ui/badge";
 import {
   Select,
   SelectContent,
@@ -14,23 +13,33 @@ import {
 } from "@/components/ui/select";
 import { useCartStore } from "@/store/cartStore";
 import { toast } from "sonner";
-
-interface PackEntry {
-  pack: number;
-  price: number;
-  oldPrice?: number | null;
-  
-}
+import {
+  calcDiscountPercent,
+  formatPrice,
+  isNew,
+  isOutOfStock,
+  normalizedStatus,
+  PackEntry,
+  productImages,
+} from "@/lib/catalog";
 
 interface ProductCardProps {
   id: string | number;
   name: string;
   description?: string;
   image?: string;
+  images?: string[];
   price?: number;
   category?: string;
   size?: string;
   packs?: PackEntry[];
+  status?: string;
+  available?: boolean;
+  createdAt?: string | number | Date;
+  tags?: string[];
+  quickFacts?: string[];
+  ingredients?: string;
+  onQuickView?: () => void;
 }
 
 interface CartProduct {
@@ -45,60 +54,50 @@ interface CartProduct {
   qty?: number;
 }
 
-function formatPrice(p: number | undefined) {
-  const n = typeof p === "number" ? p : 0;
-  return `₵${n.toFixed(2)}`;
-}
-
-function calcDiscountPercent(oldPrice: number, price: number) {
-  if (!oldPrice || oldPrice <= 0) return 0;
-  const pct = Math.round(((oldPrice - price) / oldPrice) * 100);
-  return pct > 0 ? pct : 0;
-}
-
 function ProductCardInner({
   id,
   name,
   description,
   image,
+  images,
   price = 0,
   category,
   size,
-  packs = [{ pack: 12, price }],
+  packs = [],
+  status,
+  available,
+  createdAt,
+  quickFacts,
+  onQuickView,
 }: ProductCardProps) {
   const addToCart = useCartStore((s) => s.addToCart);
 
-const stablePacks = useMemo(() => {
-  return Array.isArray(packs) && packs.length > 0
-    ? packs.map((p) => ({
-        pack: Number(p.pack) || 1,
-        price: Number(p.price) || 0,
-        oldPrice:
-        p.oldPrice !== undefined && p.oldPrice !== null
-            ? Number(p.oldPrice)
-            : null,
-      }))
-    : [{ pack: 1, price: price || 0, oldPrice: null }];
-}, [packs, price]);
+  const stablePacks = useMemo(() => {
+    return Array.isArray(packs) && packs.length > 0
+      ? packs.map((p) => ({
+          pack: Number(p.pack) || 1,
+          price: Number(p.price) || 0,
+          oldPrice: p.oldPrice != null ? Number(p.oldPrice) : null,
+        }))
+      : [{ pack: 1, price: price || 0, oldPrice: null }];
+  }, [packs, price]);
 
   const initialPack = stablePacks[0].pack;
   const initialPrice = stablePacks[0].price;
 
   const [selectedPack, setSelectedPack] = useState<number>(initialPack);
   const [selectedPrice, setSelectedPrice] = useState<number>(initialPrice);
-  const [selectedOldPrice, setSelectedOldPrice] = useState<number | null>(
-  stablePacks[0].oldPrice ?? null
-);
+  const [selectedOldPrice, setSelectedOldPrice] = useState<number | null>(stablePacks[0].oldPrice ?? null);
   const [isLoading, setIsLoading] = useState(false);
   const [addedMessage, setAddedMessage] = useState(false);
 
   const addedTimerRef = useRef<number | null>(null);
 
-    useEffect(() => {
+  useEffect(() => {
     setSelectedPack(initialPack);
     setSelectedPrice(initialPrice);
     setSelectedOldPrice(stablePacks[0].oldPrice ?? null);
-    }, [initialPack, initialPrice, stablePacks]);
+  }, [initialPack, initialPrice, stablePacks]);
 
   useEffect(() => {
     return () => {
@@ -106,27 +105,27 @@ const stablePacks = useMemo(() => {
     };
   }, []);
 
-    const handlePackChange = useCallback(
+  const handlePackChange = useCallback(
     (pack: number) => {
-        setSelectedPack(pack);
-        const found = stablePacks.find((p) => p.pack === pack) ?? stablePacks[0];
-        setSelectedPrice(found.price);
-        setSelectedOldPrice(found.oldPrice ?? null);
+      setSelectedPack(pack);
+      const found = stablePacks.find((p) => p.pack === pack) ?? stablePacks[0];
+      setSelectedPrice(found.price);
+      setSelectedOldPrice(found.oldPrice ?? null);
     },
     [stablePacks]
-    );
+  );
 
   const handleAddToCart = useCallback(
     async (e: React.MouseEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       if (isLoading) return;
-
       setIsLoading(true);
 
       const productToAdd: CartProduct = {
         id,
         name,
-        image,
+        image: productImages({ name, image, images } as never)[0],
         category,
         size,
         pack: selectedPack,
@@ -136,7 +135,6 @@ const stablePacks = useMemo(() => {
 
       try {
         await addToCart(productToAdd, selectedPack, 1);
-
         setAddedMessage(true);
         if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
         addedTimerRef.current = window.setTimeout(() => setAddedMessage(false), 2500);
@@ -144,79 +142,63 @@ const stablePacks = useMemo(() => {
         console.error("Add to cart error:", err);
         try {
           toast.error("Could not add item to cart");
-        } catch {console.error("Add to cart error:", err);}
+        } catch {
+          /* noop */
+        }
       } finally {
         setIsLoading(false);
       }
     },
-    [addToCart, id, image, name, category, size, selectedPack, stablePacks, isLoading]
+    [addToCart, id, image, images, name, category, size, selectedPack, stablePacks, isLoading]
   );
 
-  const sizeLabel = size ?? "";
+  const handleShare = useCallback(
+    async (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const url = `${window.location.origin}/products/${category || ""}?product=${encodeURIComponent(name)}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: name, url });
+        } catch {
+          /* user cancelled */
+        }
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast("Link copied!");
+      }
+    },
+    [name, category]
+  );
 
-  const titleRef = useRef<HTMLHeadingElement | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [showToggle, setShowToggle] = useState(false);
-
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el) return;
-
-    const checkOverflow = () => {
-      // compare scrollHeight and clientHeight after clamp applied
-      const isOverflowing = el.scrollHeight > el.clientHeight + 1;
-      setShowToggle(isOverflowing);
-    };
-
-    requestAnimationFrame(() => {
-      checkOverflow();
-    });
-
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => {
-        checkOverflow();
-      });
-      ro.observe(el);
-    }
-
-    return () => {
-      if (ro) ro.disconnect();
-    };
-  }, [name]);
-
-  const toggleExpanded = useCallback(() => {
-    setExpanded((v) => !v);
-    requestAnimationFrame(() => {
-      const el = titleRef.current;
-      if (!el) return;
-      setShowToggle(el.scrollHeight > el.clientHeight + 1);
-    });
-  }, []);
-
-  const handleShare = useCallback(async () => {
-    const url = `${window.location.origin}/products/${category || ""}?product=${encodeURIComponent(name)}`;
-    if (navigator.share) {
-      try { await navigator.share({ title: name, url }); } catch { /* user cancelled */ }
-    } else {
-      await navigator.clipboard.writeText(url);
-      toast("Link copied!", { icon: "ðŸ”—", duration: 2000 });
-    }
-  }, [name, category]);
+  const openQuickView = useCallback(
+    (e?: React.MouseEvent) => {
+      e?.preventDefault();
+      e?.stopPropagation();
+      onQuickView?.();
+    },
+    [onQuickView]
+  );
 
   const cardId = `product-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")}`;
+  const outOfStock = isOutOfStock({ status, available } as never);
+  const newProduct = isNew({ createdAt } as never);
+  const imageList = productImages({ name, image, images } as never);
+  const statusNorm = normalizedStatus({ status } as never);
+  const unitPrice = selectedPack > 0 ? selectedPrice / selectedPack : selectedPrice;
+  const discount = typeof selectedOldPrice === "number" ? calcDiscountPercent(selectedOldPrice, selectedPrice) : 0;
 
   const productSchema = {
     "@context": "https://schema.org",
     "@type": "Product",
     name,
     ...(description ? { description } : {}),
-    ...(image ? { image } : {}),
+    ...(imageList[0] ? { image: imageList[0] } : {}),
     offers: {
       "@type": "Offer",
       price: stablePacks[0]?.price || price || 0,
       priceCurrency: "GHS",
-      availability: "https://schema.org/InStock",
+      availability: outOfStock ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
       url: `/products${category ? `/${category}` : ""}?product=${encodeURIComponent(name)}`,
     },
   };
@@ -224,145 +206,176 @@ const stablePacks = useMemo(() => {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }} />
-      <div id={cardId} className="group bg-card rounded-xl border-2 border-green-200 overflow-hidden hover:border-green-300 hover:shadow-xl transition-all duration-150 flex flex-col h-full">
-      <div className="relative aspect-square overflow-hidden bg-muted block">
+      <div
+        id={cardId}
+        className="group flex h-full flex-col overflow-hidden rounded-[1.5rem] border border-black/10 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-16px_rgba(16,61,22,0.18)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_28px_56px_-28px_rgba(16,61,22,0.4)]"
+      >
+        {/* Image */}
         <button
-          onClick={(e) => { e.preventDefault(); handleShare(); }}
-          className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-sm transition-all duration-200 flex items-center justify-center opacity-0 group-hover:opacity-100"
-          aria-label={`Share ${name}`}
+          type="button"
+          onClick={openQuickView}
+          className="relative block aspect-[3/4] w-full overflow-hidden bg-[#F4EFE4] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-forest/40"
+          aria-label={`Quick view ${name}`}
         >
-          <Share2 className="h-4 w-4 text-white" />
-        </button>
-        {image ? (
-          <Image
-            src={image}
-            alt={name}
-            fill
-            className="object-cover"
-            sizes="(max-width: 640px) 50vw, 300px"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-            No Image
-          </div>
-        )}
-
-        {sizeLabel && (
-          <div className="absolute inset-x-2 left-2 bottom-2 flex justify-between items-end">
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-black/70 text-white backdrop-blur-sm shadow">
-              {sizeLabel}
-            </span>
-
-            {typeof selectedOldPrice === "number" && selectedOldPrice !== selectedPrice && (
-                <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700 border border-green-200">
-                  -{calcDiscountPercent(selectedOldPrice, selectedPrice)}%
-                </span>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="p-4 flex flex-col gap-2 flex-grow items-center text-center">
-
-        <div className="flex">
-        {category && (
-          <Badge variant="outline" className="mb-0.5 mx-auto text-xs">
-            {category}
-          </Badge>
-
-          
-        )}
-
-
-
-        </div>
-
-
-        <div className="w-full flex flex-col items-center text-center">
-          <h3
-            ref={titleRef}
-            className={
-              "font-heading font-semibold text-sm text-foreground " +
-              (expanded ? "" : "line-clamp-2")
-            }
-            aria-expanded={expanded}
-            title={expanded ? undefined : name}
-          >
-            {name}
-          </h3>
-
-          {showToggle && (
-            <button
-              type="button"
-              onClick={toggleExpanded}
-              className="text-xs mt-0.5 underline underline-offset-2 text-primary"
-              aria-label={expanded ? "View less" : "View more"}
-            >
-              {expanded ? "View less" : "View more"}
-            </button>
+          {imageList[0] ? (
+            <Image
+              src={imageList[0]}
+              alt={name}
+              fill
+              className="object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.05]"
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-muted-foreground">No image</div>
           )}
-        </div>
 
-        <div className="flex flex-col items-center justify-center gap-">
-
-
-  <span className="font-heading font-semibold text-sm text-foreground">
-    {formatPrice(selectedPrice)}
-  </span>
-
-    {typeof selectedOldPrice === "number" && selectedOldPrice !== selectedPrice && (
-        <span className="text-[11px] text-gray-400 line-through font-medium tracking-tight">
-        {formatPrice(selectedOldPrice)}
-        </span>
-
-    )}
-
-
-</div>
-
-        <div className="flex flex-col gap-2 mt-1 w-full">
-          <Select
-            value={String(selectedPack)}
-            onValueChange={(val) => handlePackChange(Number(val))}
+          {/* top-right: share */}
+          <span
+            role="button"
+            tabIndex={0}
+            onClick={handleShare}
+            onKeyDown={(e) => e.key === "Enter" && handleShare(e as unknown as React.MouseEvent)}
+            className="absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white opacity-0 backdrop-blur-sm transition-all duration-200 hover:bg-black/60 group-hover:opacity-100"
+            aria-label={`Share ${name}`}
           >
-            <SelectTrigger className="w-full font-bold text-center justify-center" aria-label={`Select pack for ${name}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {stablePacks.map((p) => (
-                <SelectItem key={p.pack} value={String(p.pack)} className="justify-center">
-                  {p.pack}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <Share2 className="h-4 w-4" />
+          </span>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleAddToCart}
-            className={`w-full flex justify-center items-center gap-1 font-bold transition-colors ${
-              addedMessage ? "bg-green-500 hover:bg-green-600 text-white" : ""
-            }`}
-            disabled={isLoading}
-            aria-live="polite"
-            aria-pressed={addedMessage}
-          >
-            {isLoading ? (
-              <Loader2 className="animate-spin h-4 w-4" />
-            ) : addedMessage ? (
-              <>
-                <CheckCircle2 className="h-4 w-4" /> Item added!
-              </>
-            ) : (
-              <>
-                Add to cart <ShoppingCart className="h-4 w-4" />
-              </>
+          {/* bottom-left: badges */}
+          <div className="absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5">
+            {newProduct && (
+              <span className="inline-flex items-center rounded-full bg-forest px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                New
+              </span>
             )}
-          </Button>
+            {discount > 0 && (
+              <span className="inline-flex items-center rounded-full bg-sunny-yellow px-2 py-0.5 text-[10px] font-bold text-neutral-charcoal">
+                -{discount}%
+              </span>
+            )}
+            {statusNorm === "few packs left" && (
+              <span className="inline-flex items-center rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-white">
+                Few left
+              </span>
+            )}
+            {size && (
+              <span className="inline-flex items-center rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                {size}
+              </span>
+            )}
+          </div>
+
+          {/* quick view affordance */}
+          <span className="absolute inset-x-0 bottom-0 flex translate-y-full items-center justify-center gap-2 bg-forest/90 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition-transform duration-300 group-hover:translate-y-0">
+            <Eye className="h-3.5 w-3.5" /> Quick view
+          </span>
+
+          {/* out-of-stock overlay */}
+          {outOfStock && (
+            <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-[2px]">
+              <span className="rounded-full border border-forest/20 bg-white px-3 py-1 text-[11px] font-bold text-forest shadow">
+                Out of stock
+              </span>
+            </div>
+          )}
+        </button>
+
+        {/* Body */}
+        <div className="flex flex-1 flex-col gap-2 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-heading text-sm font-semibold leading-snug text-foreground line-clamp-2">{name}</h3>
+            <Snowflake className="mt-0.5 h-4 w-4 shrink-0 text-ocean-teal/70" aria-hidden="true" />
+          </div>
+
+          {description && (
+            <p className="line-clamp-1 text-[12.5px] leading-relaxed text-neutral-charcoal/60">{description}</p>
+          )}
+
+          {Array.isArray(quickFacts) && quickFacts.length > 0 && (
+            <p className="line-clamp-1 text-[11.5px] font-medium text-forest/80">{quickFacts.join(" · ")}</p>
+          )}
+
+          <div className="mt-auto flex items-end justify-between pt-1">
+            <div className="flex flex-col">
+              <span className="font-heading text-base font-bold text-foreground">{formatPrice(selectedPrice)}</span>
+              {typeof selectedOldPrice === "number" && selectedOldPrice !== selectedPrice && (
+                <span className="text-[11px] font-medium text-gray-400 line-through">{formatPrice(selectedOldPrice)}</span>
+              )}
+              <span className="text-[11px] text-neutral-charcoal/50">
+                {formatPrice(unitPrice)} / bottle
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {stablePacks.length <= 3 ? (
+              <div className="flex gap-1.5" role="group" aria-label={`Select pack for ${name}`}>
+                {stablePacks.map((p) => {
+                  const active = p.pack === selectedPack;
+                  return (
+                    <button
+                      key={p.pack}
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handlePackChange(p.pack);
+                      }}
+                      aria-pressed={active}
+                      className={`flex-1 rounded-full border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? "border-forest bg-forest text-white"
+                          : "border-forest/20 bg-white text-forest hover:border-forest/50"
+                      }`}
+                    >
+                      {p.pack} pack
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <Select value={String(selectedPack)} onValueChange={(val) => handlePackChange(Number(val))}>
+                <SelectTrigger className="w-full justify-center rounded-full text-xs font-semibold" aria-label={`Select pack for ${name}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {stablePacks.map((p) => (
+                    <SelectItem key={p.pack} value={String(p.pack)} className="justify-center">
+                      {p.pack} pack — {formatPrice(p.price)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleAddToCart}
+              className={`h-9 w-full justify-center gap-1.5 rounded-full text-xs font-bold ${
+                addedMessage ? "bg-forest text-white hover:bg-forest" : ""
+              }`}
+              disabled={isLoading || outOfStock}
+              aria-live="polite"
+              aria-pressed={addedMessage}
+            >
+              {isLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : addedMessage ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4" /> Added
+                </>
+              ) : outOfStock ? (
+                "Out of stock"
+              ) : (
+                <>
+                  Add to cart <ShoppingCart className="h-4 w-4" />
+                </>
+              )}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
     </>
   );
 }

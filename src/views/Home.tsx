@@ -14,9 +14,10 @@ import Header from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import HeroSection from "@/components/HeroSection";
 import ChristmasBundles from "@/components/christmas/ChristmasBundles";
+
 import WhyDuks from "@/components/home/WhyDuks";
 import ProductRail from "@/components/home/ProductRail";
-import type { PromoPhase } from "@/lib/christmasPromo";
+
 
 const marqueeMessages = [
   "Packed with vitamins and natural energy",
@@ -44,13 +45,7 @@ const fadeUp = (y = 30) => ({
   visible: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] as const } },
 });
 
-export default function Home({
-  promoPhase = "hidden",
-  promoDaysLeft = 0,
-}: {
-  promoPhase?: PromoPhase;
-  promoDaysLeft?: number;
-}) {
+export default function Home() {
   const sectionViewport = { once: true, amount: 0.15 as const };
 
   return (
@@ -59,7 +54,7 @@ export default function Home({
       <div className="min-h-screen bg-white">
         <HeroSection />
 
-        <ChristmasBundles phase={promoPhase} daysLeft={promoDaysLeft} />
+        <ChristmasBundles />
 
         {/* ─── Products ─── */}
         <ProductRail />
