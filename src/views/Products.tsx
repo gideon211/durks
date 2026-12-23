@@ -106,7 +106,7 @@ function timestamp(p: CatalogProduct): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
-export default function Products(): JSX.Element {
+export default function Products({ initialProducts }: { initialProducts?: CatalogProduct[] } = {}): JSX.Element {
   const { category: urlCategory } = useParams<{ category?: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -145,7 +145,8 @@ export default function Products(): JSX.Element {
         throw e;
       }
     },
-    staleTime: 5 * 60 * 1000,
+    initialData: initialProducts && initialProducts.length > 0 ? initialProducts : undefined,
+    staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: 2,
   });

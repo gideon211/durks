@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Metadata } from "next";
 import Products from "@/views/Products";
 import JsonLd from "@/components/JsonLd";
+import { getCatalogProducts } from "@/lib/getCatalogProducts";
 
 const BASE = "https://duksjuice.com";
 
@@ -31,7 +32,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ProductsPage() {
+export default async function ProductsPage() {
+  const initialProducts = await getCatalogProducts();
   return (
     <>
       <JsonLd
@@ -51,7 +53,7 @@ export default function ProductsPage() {
           </div>
         }
       >
-        <Products />
+        <Products initialProducts={initialProducts} />
       </Suspense>
     </>
   );

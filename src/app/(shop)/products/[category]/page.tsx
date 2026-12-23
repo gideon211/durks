@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import Products from "@/views/Products";
 import JsonLd from "@/components/JsonLd";
+import { getCatalogProducts } from "@/lib/getCatalogProducts";
 
 const BASE = "https://duksjuice.com";
 
@@ -60,6 +61,7 @@ export default async function CategoryPage({
   const name =
     categoryNames[category] ||
     category.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const initialProducts = await getCatalogProducts();
 
   return (
     <>
@@ -74,7 +76,7 @@ export default async function CategoryPage({
           ],
         }}
       />
-      <Products />
+      <Products initialProducts={initialProducts} />
     </>
   );
 }

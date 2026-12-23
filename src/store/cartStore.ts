@@ -132,13 +132,17 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   fetchCart: async () => {
     try {
+      if (typeof window !== "undefined") {
+        const hasSession = !!(localStorage.getItem("user") || sessionStorage.getItem("user"));
+        if (!hasSession) return; // guest cart is local-only
+      }
       const res = await axiosInstance.get("/cart");
       const serverItems = res.data?.cartItems ?? res.data?.cart ?? res.data?.items ?? [];
       const items: CartItem[] = (Array.isArray(serverItems) ? serverItems : []).map(mapServerCartItem);
       set({ cart: items });
     } catch (err) {
-      console.error("fetchCart failed:", err);
-      // keep local cart as-is (guest mode)
+      // keep local cart as-is (guest mode / transient failure)
+      console.warn("fetchCart failed:", err);
     }
   },
 

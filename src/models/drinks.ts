@@ -43,4 +43,8 @@ const drinkSchema = new Schema<IDrink>(
   { timestamps: true }
 );
 
+drinkSchema.index({ createdAt: -1 });
+drinkSchema.index({ status: 1, createdAt: -1 });
+drinkSchema.index({ category: 1, createdAt: -1 });
+
 export default mongoose.models.Drink || mongoose.model<IDrink>("Drink", drinkSchema);
