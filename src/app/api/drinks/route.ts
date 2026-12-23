@@ -7,8 +7,28 @@ import { buildActor, logActivity, logError } from "@/lib/activityLogger";
 export async function GET() {
   try {
     await connectDB();
-    const drinks = await Drink.find();
-    return NextResponse.json({ success: true, count: drinks.length, drinks });
+    const drinks = await Drink.find({}, {
+      name: 1,
+      description: 1,
+      category: 1,
+      imageUrl: 1,
+      image: 1,
+      packs: 1,
+      status: 1,
+      available: 1,
+      createdAt: 1,
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return NextResponse.json(
+      { success: true, count: drinks.length, drinks },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        },
+      }
+    );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Server error";
     console.error("Error fetching drinks:", error);

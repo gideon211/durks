@@ -10,13 +10,20 @@ import {
 import { motion } from "framer-motion";
 import Image from "next/image";
 import { Phone, MessageCircle } from "lucide-react";
+import dynamic from "next/dynamic";
 import Header from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import HeroSection from "@/components/HeroSection";
-import ChristmasBundles from "@/components/christmas/ChristmasBundles";
 
-import WhyDuks from "@/components/home/WhyDuks";
-import ProductRail from "@/components/home/ProductRail";
+const ChristmasBundles = dynamic(() => import("@/components/christmas/ChristmasBundles"), {
+  loading: () => <div className="min-h-[120px]" aria-hidden="true" />,
+});
+const ProductRail = dynamic(() => import("@/components/home/ProductRail"), {
+  loading: () => <div className="py-20" aria-hidden="true" />,
+});
+const WhyDuks = dynamic(() => import("@/components/home/WhyDuks"), {
+  loading: () => <div className="py-20" aria-hidden="true" />,
+});
 
 
 const marqueeMessages = [
@@ -151,6 +158,8 @@ export default function Home() {
                     fill
                     className="object-cover transition-transform duration-300 group-hover:scale-110"
                     sizes="(max-width: 768px) 50vw, 25vw"
+                    quality={70}
+                    loading="lazy"
                   />
                   <div className="absolute inset-0 bg-primary/80 flex items-center justify-center transition-transform duration-300 translate-y-full group-hover:translate-y-0">
                     <span className="text-white font-bold opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-100 font-heading">

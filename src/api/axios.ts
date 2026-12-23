@@ -22,9 +22,12 @@ axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
+      const hadSession = !!(localStorage.getItem("user") || sessionStorage.getItem("user"));
       localStorage.removeItem("user");
       sessionStorage.removeItem("user");
-      window.location.href = "/auth";
+      if (hadSession && typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
+        window.location.href = "/auth";
+      }
     }
     return Promise.reject(error);
   }

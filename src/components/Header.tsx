@@ -149,9 +149,13 @@ const Header = () => {
         <Link href="/" className="flex items-center gap-2 py-2" aria-label="Go to home">
           <img
             src="/images/logo.svg"
-            alt="Logo"
+            alt="Duks Juice"
             className="w-24 md:w-28 h-auto object-contain"
-            loading="lazy"
+            width={112}
+            height={40}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
           />
         </Link>
 

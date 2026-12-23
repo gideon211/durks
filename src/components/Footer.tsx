@@ -22,7 +22,7 @@ export const Footer = () => {
           {/* Brand */}
           <div className="max-w-md">
             <div className="flex items-center gap-3">
-              <img src="/images/logo.svg" alt="Duks" className="w-18 h-16 object-contain" />
+              <img src="/images/logo.svg" alt="Duks Juice" className="w-18 h-16 object-contain" width={72} height={64} loading="lazy" decoding="async" />
 
             </div>
 

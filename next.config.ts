@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     formats: ["image/avif", "image/webp"],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    minimumCacheTTL: 60 * 60 * 24,
     remotePatterns: [
       {
         protocol: "https",
@@ -24,20 +25,12 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
-    optimizePackageImports: ["lucide-react"],
+    optimizePackageImports: ["lucide-react", "framer-motion"],
   },
   async headers() {
     return [
       {
-        source: "/((?!_next/static|images/|favicon\\.ico).*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=0, must-revalidate",
-          },
-        ],
-      },
-      {
+        // Static brand/media assets served from /public/images.
         source: "/images/(.*)",
         headers: [
           {
@@ -47,11 +40,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Public catalog endpoint used by the storefront.
         source: "/api/drinks",
         headers: [
           {
             key: "Cache-Control",
-            value: "public, s-maxage=300, stale-while-revalidate=600",
+            value: "public, s-maxage=60, stale-while-revalidate=300",
           },
         ],
       },
