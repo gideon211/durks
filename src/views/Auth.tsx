@@ -55,6 +55,14 @@ export default function Auth() {
     if (email) setPrefillEmail(email);
   }, [searchParams]);
 
+  const getPostAuthDestination = () => {
+    const action = searchParams?.get("action");
+    const from = searchParams?.get("from");
+    if (action === "checkout") return "/checkout";
+    if (from && from.startsWith("/") && !from.startsWith("//")) return from;
+    return "/";
+  };
+
   const signInMutation = useMutation({
     mutationFn: ({ email, password }: { email: string; password: string; rememberMe: boolean }) => signInUser({ email, password }),
     onSuccess: (data, variables) => {
@@ -69,7 +77,7 @@ export default function Auth() {
         refreshToken: data.refreshToken,
       }, variables.rememberMe);
       toast.success("Welcome back!");
-      router.push("/");
+      router.push(getPostAuthDestination());
     },
     onError: (err: unknown) => {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
