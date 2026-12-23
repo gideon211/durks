@@ -8,7 +8,17 @@ import { buildActor, logActivity, logError } from "@/lib/activityLogger";
 export async function POST(req: NextRequest) {
   let authUser: AuthUser | null = null;
   try {
-    authUser = verifyAuth(req);
+    try {
+      authUser = verifyAuth(req);
+    } catch {
+      return NextResponse.json({ success: false, message: "Please sign in to continue." }, { status: 401 });
+    }
+
+    if (!process.env.PAYSTACK_SECRET_KEY) {
+      console.error("Payment initialization error: PAYSTACK_SECRET_KEY is not configured");
+      return NextResponse.json({ success: false, message: "Payment service is not configured. Please try again later." }, { status: 500 });
+    }
+
     await connectDB();
 
     const {
@@ -42,7 +52,7 @@ export async function POST(req: NextRequest) {
     // Get cart items
     const cartItems = await Cart.find({ userId: authUser.id }).populate({ path: "drinkId", strictPopulate: false });
     if (!cartItems?.length) {
-      return NextResponse.json({ success: false, message: "Cart is empty" }, { status: 400 });
+      return NextResponse.json({ success: false, message: "Your cart is empty." }, { status: 400 });
     }
 
     // Build items array with server-side prices
@@ -75,7 +85,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (items.length === 0) {
-      return NextResponse.json({ success: false, message: "No valid items in cart" }, { status: 400 });
+      return NextResponse.json({ success: false, message: "No valid items in cart." }, { status: 400 });
+    }
+    if (total <= 0) {
+      return NextResponse.json({ success: false, message: "Unable to calculate order total. Please try again." }, { status: 400 });
     }
 
     const amount = Math.round(total * 100);
@@ -121,11 +134,15 @@ export async function POST(req: NextRequest) {
       reference: response.data.data.reference,
     });
   } catch (error: unknown) {
-    console.error("Payment initialization error:", error);
+    const paystackMessage =
+      typeof error === "object" && error !== null && "response" in error
+        ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
+        : undefined;
+    console.error("Payment initialization error:", paystackMessage || error);
     await logError({ req, error, status: 500, actor: authUser });
     return NextResponse.json({
       success: false,
-      message: "Payment initialization failed. Please try again.",
+      message: paystackMessage || "Payment initialization failed. Please try again.",
     }, { status: 500 });
   }
 }

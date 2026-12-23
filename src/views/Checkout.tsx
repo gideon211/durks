@@ -458,8 +458,12 @@ export default function Checkout(): JSX.Element {
       } else {
         toast.error("Payment initialization failed");
       }
-    } catch {
-      toast.error("Failed to process order");
+    } catch (error: unknown) {
+      const message =
+        typeof error === "object" && error !== null && "response" in error
+          ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
+          : undefined;
+      toast.error(message || "Failed to process order");
       setIsRedirectModalOpen(false);
       setIsProcessing(false);
     }
