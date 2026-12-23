@@ -46,6 +46,30 @@ interface Calendar24Props {
   touchedTime?: boolean;
 }
 
+const DELIVERY_TIME_SLOTS = (() => {
+  const slots: { value: string; label: string }[] = [];
+  for (let hour = 7; hour <= 20; hour++) {
+    for (const minute of [0, 30]) {
+      if (hour === 20 && minute === 30) continue;
+      const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const period = hour >= 12 ? "PM" : "AM";
+      const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+      const label = `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
+      slots.push({ value, label });
+    }
+  }
+  return slots;
+})();
+
+function formatTimeLabel(value: string) {
+  if (!value) return "";
+  const [h, m] = value.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return value;
+  const period = h >= 12 ? "PM" : "AM";
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, "0")} ${period}`;
+}
+
 function Calendar24({
   date: propDate,
   time: propTime,
@@ -57,6 +81,7 @@ function Calendar24({
   touchedTime,
 }: Calendar24Props) {
   const [open, setOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
   const [date, setDate] = useState<Date | undefined>(propDate);
   const [time, setTime] = useState<string>(propTime || "");
 
@@ -79,7 +104,9 @@ function Calendar24({
               id="date-picker"
               className={`h-11 w-full justify-between rounded-lg font-normal ${touchedDate && errorDate ? "border-red-400" : ""}`}
             >
-              {date ? date.toLocaleDateString("en-GH", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Choose a date"}
+              <span className={date ? "text-foreground" : "text-muted-foreground"}>
+                {date ? date.toLocaleDateString("en-GH", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Choose a date"}
+              </span>
               <ChevronDownIcon className="h-4 w-4 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
@@ -109,17 +136,49 @@ function Calendar24({
         <Label htmlFor="time-picker">
           Preferred time <span className="text-red-500">*</span>
         </Label>
-        <Input
-          type="time"
-          id="time-picker"
-          step="60"
-          value={time}
-          onChange={(e) => {
-            setTime(e.target.value);
-            onTimeChange?.(e.target.value);
-          }}
-          className={`h-11 rounded-lg bg-background focus-visible:ring-1 focus-visible:ring-primary ${touchedTime && errorTime ? "border-red-400" : ""}`}
-        />
+        <Popover open={timeOpen} onOpenChange={setTimeOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              id="time-picker"
+              role="combobox"
+              aria-expanded={timeOpen}
+              className={`h-11 w-full justify-between rounded-lg font-normal ${touchedTime && errorTime ? "border-red-400" : ""}`}
+            >
+              <span className={time ? "text-foreground" : "text-muted-foreground"}>
+                {time ? formatTimeLabel(time) : "Select a time"}
+              </span>
+              <Clock className="h-4 w-4 text-muted-foreground" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+            <div className="max-h-64 overflow-y-auto p-1">
+              {DELIVERY_TIME_SLOTS.map((slot) => {
+                const selected = slot.value === time;
+                return (
+                  <button
+                    key={slot.value}
+                    type="button"
+                    onClick={() => {
+                      setTime(slot.value);
+                      onTimeChange?.(slot.value);
+                      setTimeOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-sm transition-colors ${
+                      selected
+                        ? "bg-primary text-primary-foreground"
+                        : "hover:bg-muted text-foreground"
+                    }`}
+                  >
+                    <span>{slot.label}</span>
+                    {selected ? <CheckCircle className="h-3.5 w-3.5" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </PopoverContent>
+        </Popover>
         <FieldError error={errorTime} touched={touchedTime} />
       </div>
     </div>
