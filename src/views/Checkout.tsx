@@ -63,26 +63,27 @@ function Calendar24({
   const promoWindow = useMemo(() => promoDeliveryWindow(), []);
 
   useEffect(() => setDate(propDate), [propDate]);
-  useEffect(() => setTime(propTime || "10:30:00"), [propTime]);
+  useEffect(() => setTime(propTime || ""), [propTime]);
 
   return (
-    <div className="flex gap-4 mt-4">
-      <div className="flex flex-col gap-3" data-error={errorDate && touchedDate ? "true" : undefined}>
-        <Label htmlFor="date-picker" className="px-1">
-          Date
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mt-4">
+      <div className="flex flex-col gap-2" data-error={errorDate && touchedDate ? "true" : undefined}>
+        <Label htmlFor="date-picker">
+          Delivery date <span className="text-red-500">*</span>
         </Label>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
             <Button
+              type="button"
               variant="outline"
               id="date-picker"
-              className={`w-32 justify-between font-normal h-12 ${touchedDate && errorDate ? "border-red-400" : ""}`}
+              className={`h-11 w-full justify-between rounded-lg font-normal ${touchedDate && errorDate ? "border-red-400" : ""}`}
             >
-              {date ? date.toLocaleDateString() : "Select date"}
-              <ChevronDownIcon />
+              {date ? date.toLocaleDateString("en-GH", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Choose a date"}
+              <ChevronDownIcon className="h-4 w-4 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto overflow-hidden p-0" align="center">
+          <PopoverContent className="w-auto overflow-hidden p-0" align="start">
             <Calendar
               mode="single"
               selected={date}
@@ -93,6 +94,7 @@ function Calendar24({
                   : { before: new Date(new Date().setHours(0, 0, 0, 0)) }
               }
               onSelect={(selectedDate) => {
+                if (!selectedDate) return;
                 setDate(selectedDate);
                 onDateChange?.(selectedDate);
                 setOpen(false);
@@ -103,20 +105,20 @@ function Calendar24({
         <FieldError error={errorDate} touched={touchedDate} />
       </div>
 
-      <div className="flex flex-col gap-3" data-error={errorTime && touchedTime ? "true" : undefined}>
-        <Label htmlFor="time-picker" className="px-1">
-          Time
+      <div className="flex flex-col gap-2" data-error={errorTime && touchedTime ? "true" : undefined}>
+        <Label htmlFor="time-picker">
+          Preferred time <span className="text-red-500">*</span>
         </Label>
         <Input
           type="time"
           id="time-picker"
-          step="1"
+          step="60"
           value={time}
           onChange={(e) => {
             setTime(e.target.value);
             onTimeChange?.(e.target.value);
           }}
-          className={`bg-background appearance-none [&::-webkit-calendar-picker-indicator]:hidden focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none ${touchedTime && errorTime ? "border-red-400" : ""}`}
+          className={`h-11 rounded-lg bg-background focus-visible:ring-1 focus-visible:ring-primary ${touchedTime && errorTime ? "border-red-400" : ""}`}
         />
         <FieldError error={errorTime} touched={touchedTime} />
       </div>
@@ -192,10 +194,63 @@ const INITIAL_FORM = {
   deliveryTime: "",
 };
 
+const EMAIL_TYPOS: Record<string, string> = {
+  "gmial.com": "gmail.com",
+  "gamil.com": "gmail.com",
+  "gmai.com": "gmail.com",
+  "gmail.con": "gmail.com",
+  "gmail.coom": "gmail.com",
+  "gmail.comm": "gmail.com",
+  "gmail.c0m": "gmail.com",
+  "gnail.com": "gmail.com",
+  "yahoo.con": "yahoo.com",
+  "yahoo.coom": "yahoo.com",
+  "hotmail.con": "hotmail.com",
+  "hotmail.coom": "hotmail.com",
+  "outlook.con": "outlook.com",
+};
+
+function normalizeEmail(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function isPlausibleEmail(value: string) {
+  const email = normalizeEmail(value);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return false;
+  if (domain.includes("..")) return false;
+  const labels = domain.split(".");
+  const tld = labels[labels.length - 1] || "";
+  if (tld.length < 2 || tld.length > 24) return false;
+  if (!/^[a-z0-9.-]+$/.test(domain)) return false;
+  // catch obvious typos like .coom / .con / .comm / .c0m
+  if (/\.(con|coom|comm|c0m|ocm|vom)$/i.test(domain)) return false;
+  return true;
+}
+
+function emailTypoSuggestion(value: string) {
+  const email = normalizeEmail(value);
+  const domain = email.split("@")[1] || "";
+  return EMAIL_TYPOS[domain];
+}
+
+function normalizeGhanaPhone(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("233") && digits.length === 12) digits = digits.slice(3);
+  if (digits.startsWith("0") && digits.length === 10) digits = digits.slice(1);
+  return digits;
+}
+
+function isValidGhanaPhone(value: string) {
+  const digits = normalizeGhanaPhone(value);
+  // 9 digits national number (e.g. 24XXXXXXX). Accept common Ghana prefixes.
+  return /^[235][0-9]{8}$/.test(digits);
+}
+
 export default function Checkout(): JSX.Element {
   const { user } = useAuth();
   const router = useRouter();
-  const distinctItemsCount = useCartStore((s) => s.distinctItems());
 
   const cart = useCartStore((s) => s.cart) as CartItem[];
   const clearCart = useCartStore((s) => s.clearCart) as () => void;
@@ -214,21 +269,29 @@ export default function Checkout(): JSX.Element {
     return (data: typeof INITIAL_FORM): FormErrors => {
       const errs: FormErrors = {};
       const name = String(data.fullName || "").trim();
-      const email = String(data.email || "").trim();
+      const email = normalizeEmail(String(data.email || ""));
       const phone = String(data.phone || "").trim();
       const address = String(data.address || "").trim();
       const city = String(data.city || "").trim();
 
-      if (!name) errs.fullName = "Full name is required";
-      if (!email) errs.email = "Email is required";
-      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.email = "Enter a valid email address";
-      if (!phone) errs.phone = "Phone number is required";
-      else if (!/^\d{9,10}$/.test(phone)) errs.phone = "Enter a valid phone number (9-10 digits)";
-      if (!address) errs.address = "Delivery address is required";
-      if (!city) errs.city = "City / Town is required";
+      if (!name) errs.fullName = "Enter your full name.";
+      else if (name.length < 2) errs.fullName = "Name is too short.";
+
+      if (!email) errs.email = "Enter your email address.";
+      else {
+        const suggestion = emailTypoSuggestion(email);
+        if (suggestion) errs.email = `Did you mean ${email.split("@")[0]}@${suggestion}?`;
+        else if (!isPlausibleEmail(email)) errs.email = "Enter a valid email address (for example, name@gmail.com).";
+      }
+
+      if (!phone) errs.phone = "Enter your mobile number.";
+      else if (!isValidGhanaPhone(phone)) errs.phone = "Enter a valid Ghana mobile number (e.g. 024 123 4567).";
+
+      if (!address) errs.address = "Enter a delivery address or landmark.";
+      if (!city) errs.city = "Enter your city or town.";
       if (data.orderType === "delivery") {
-        if (!data.deliveryDate) errs.deliveryDate = "Please select a delivery date";
-        if (!data.deliveryTime) errs.deliveryTime = "Please select a delivery time";
+        if (!data.deliveryDate) errs.deliveryDate = "Choose a delivery date.";
+        if (!data.deliveryTime) errs.deliveryTime = "Choose a delivery time.";
       }
       return errs;
     };
@@ -260,8 +323,10 @@ export default function Checkout(): JSX.Element {
     if (!name) return;
     clearError(name);
     if (name === "phone") {
-      const digits = value.replace(/\D/g, "");
+      const digits = value.replace(/\D/g, "").slice(0, 10);
       setFormData((prev) => ({ ...prev, phone: digits }));
+    } else if (name === "email") {
+      setFormData((prev) => ({ ...prev, email: value.replace(/\s/g, "") }));
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
@@ -270,10 +335,14 @@ export default function Checkout(): JSX.Element {
   const handleBlur = (
     e: React.FocusEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
-    const { name } = e.target;
+    const { name, value } = e.target;
     if (!name) return;
     markTouched(name);
-    setErrors(validate(formData));
+    const next = { ...formData, [name]: name === "email" ? normalizeEmail(value) : value } as typeof INITIAL_FORM;
+    if (name === "email") {
+      setFormData((prev) => ({ ...prev, email: normalizeEmail(prev.email) }));
+    }
+    setErrors(validate(next));
   };
 
   const generateOrderId = () =>
@@ -322,7 +391,8 @@ export default function Checkout(): JSX.Element {
     }
 
     const trimmedName = String(formData.fullName || "").trim();
-    const trimmedEmail = String(formData.email || "").trim();
+    const trimmedEmail = normalizeEmail(String(formData.email || ""));
+    const normalizedPhone = normalizeGhanaPhone(String(formData.phone || ""));
     const trimmedAddress = String(formData.address || "").trim();
     const trimmedCity = String(formData.city || "").trim();
 
@@ -366,7 +436,7 @@ export default function Checkout(): JSX.Element {
           customer: {
             fullName: trimmedName,
             email: trimmedEmail,
-            phone: "+233" + String(formData.phone || ""),
+            phone: "+233" + normalizedPhone,
             address: trimmedAddress,
             city: trimmedCity,
             country: formData.country || "Ghana",
@@ -395,8 +465,9 @@ export default function Checkout(): JSX.Element {
       }
 
       if (!user || !user.token) {
-        toast.error("You must be logged in to pay with card");
+        toast.error("Please sign in to complete your order.");
         setIsProcessing(false);
+        router.push(`/auth?from=${encodeURIComponent("/checkout")}&action=checkout`);
         return;
       }
 
@@ -416,7 +487,7 @@ export default function Checkout(): JSX.Element {
       const customerObj = {
         fullName: trimmedName,
         email: trimmedEmail || user.email,
-        phone: "+233" + String(formData.phone || ""),
+        phone: "+233" + normalizedPhone,
         address: trimmedAddress,
         city: trimmedCity,
         country: formData.country || "Ghana",
@@ -674,82 +745,94 @@ export default function Checkout(): JSX.Element {
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2" data-error={errors.fullName ? "true" : undefined}>
-                    <Label htmlFor="fullName">Full Name</Label>
+                    <Label htmlFor="fullName">Full name <span className="text-red-500">*</span></Label>
                     <Input
                       id="fullName"
                       name="fullName"
+                      autoComplete="name"
+                      placeholder="e.g. Ama Mensah"
                       value={formData.fullName}
                       onChange={handleChange}
                       onBlur={handleBlur}
                       required
                       disabled={isProcessing}
-                      className={`focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none ${touched.fullName && errors.fullName ? "border-red-400" : ""}`}
+                      className={`h-11 rounded-lg focus-visible:ring-1 focus-visible:ring-primary ${touched.fullName && errors.fullName ? "border-red-400" : ""}`}
                     />
                     <FieldError error={errors.fullName} touched={touched.fullName} />
                   </div>
                   <div className="space-y-2" data-error={errors.email ? "true" : undefined}>
-                    <Label htmlFor="email">Email</Label>
+                    <Label htmlFor="email">Email address <span className="text-red-500">*</span></Label>
                     <Input
                       id="email"
                       name="email"
                       type="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder="name@example.com"
                       value={formData.email}
                       onChange={handleChange}
                       onBlur={handleBlur}
                       required
                       disabled={isProcessing}
-                      className={`focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none ${touched.email && errors.email ? "border-red-400" : ""}`}
+                      className={`h-11 rounded-lg focus-visible:ring-1 focus-visible:ring-primary ${touched.email && errors.email ? "border-red-400" : ""}`}
                     />
                     <FieldError error={errors.email} touched={touched.email} />
                   </div>
                   <div className="space-y-2" data-error={errors.phone ? "true" : undefined}>
-                    <Label htmlFor="phone">Phone</Label>
-                    <div className={`flex rounded-none border ${touched.phone && errors.phone ? "border-red-400" : "border-input"} bg-background focus-within:ring-0`}>
-                      <span className="flex items-center pl-3 text-sm text-muted-foreground select-none border-r border-input pr-2">
+                    <Label htmlFor="phone">Mobile number <span className="text-red-500">*</span></Label>
+                    <div className={`flex h-11 rounded-lg border ${touched.phone && errors.phone ? "border-red-400" : "border-input"} bg-background overflow-hidden focus-within:ring-1 focus-within:ring-primary`}>
+                      <span className="flex items-center px-3 text-sm text-muted-foreground select-none border-r border-input bg-muted/30">
                         +233
                       </span>
                       <Input
                         id="phone"
                         name="phone"
+                        type="tel"
+                        autoComplete="tel"
+                        inputMode="numeric"
+                        placeholder="24 123 4567"
                         value={formData.phone}
                         onChange={handleChange}
                         onBlur={handleBlur}
                         required
                         disabled={isProcessing}
-                        className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none shadow-none"
+                        className="h-full border-0 focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none shadow-none"
                       />
                     </div>
+                    <p className="text-[11px] text-muted-foreground">Enter the number you use for delivery calls or Mobile Money.</p>
                     <FieldError error={errors.phone} touched={touched.phone} />
                   </div>
                   <div className="space-y-2" data-error={errors.city ? "true" : undefined}>
-                    <Label htmlFor="city">City / Town</Label>
+                    <Label htmlFor="city">City / town <span className="text-red-500">*</span></Label>
                     <Input
                       id="city"
                       name="city"
+                      autoComplete="address-level2"
                       value={formData.city}
                       onChange={handleChange}
                       onBlur={handleBlur}
-                      placeholder="Accra"
+                      placeholder="e.g. Accra"
                       required
                       disabled={isProcessing}
-                      className={`focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none ${touched.city && errors.city ? "border-red-400" : ""}`}
+                      className={`h-11 rounded-lg focus-visible:ring-1 focus-visible:ring-primary ${touched.city && errors.city ? "border-red-400" : ""}`}
                     />
                     <FieldError error={errors.city} touched={touched.city} />
                   </div>
                 </div>
 
                 <div className="space-y-2" data-error={errors.address ? "true" : undefined}>
-                  <Label htmlFor="address">Delivery Address</Label>
+                  <Label htmlFor="address">Delivery address <span className="text-red-500">*</span></Label>
                   <Input
                     id="address"
                     name="address"
-                    placeholder="Street, landmark, digital address"
+                    autoComplete="street-address"
+                    placeholder="Street, landmark, or Ghana Post GPS"
                     value={formData.address}
                     onChange={handleChange}
                     onBlur={handleBlur}
                     required
                     disabled={isProcessing}
-                    className={`focus-visible:ring-0 focus-visible:ring-offset-0 rounded-none ${touched.address && errors.address ? "border-red-400" : ""}`}
+                    className={`h-11 rounded-lg focus-visible:ring-1 focus-visible:ring-primary ${touched.address && errors.address ? "border-red-400" : ""}`}
                   />
                   <FieldError error={errors.address} touched={touched.address} />
                 </div>

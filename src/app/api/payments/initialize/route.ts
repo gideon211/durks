@@ -32,22 +32,52 @@ export async function POST(req: NextRequest) {
       deliveryTime = null,
     } = await req.json();
 
+    const normalizeEmail = (v: string) => v.trim().toLowerCase();
+    const isPlausibleEmail = (v: string) => {
+      const email = normalizeEmail(v);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
+      const domain = email.split("@")[1] || "";
+      if (domain.includes("..")) return false;
+      const tld = (domain.split(".").pop() || "");
+      if (tld.length < 2 || tld.length > 24) return false;
+      if (/\.(con|coom|comm|c0m|ocm|vom)$/i.test(domain)) return false;
+      return /^[a-z0-9.-]+$/.test(domain);
+    };
+    const normalizePhone = (v: string) => {
+      let digits = String(v || "").replace(/\D/g, "");
+      if (digits.startsWith("233") && digits.length === 12) digits = digits.slice(3);
+      if (digits.startsWith("0") && digits.length === 10) digits = digits.slice(1);
+      return digits;
+    };
+
     const customer = {
-      fullName: fullName || "",
-      email: checkoutEmail || "",
-      phone: phone || "",
-      address: address || "",
-      city: city || "",
-      country: country || "Ghana",
+      fullName: String(fullName || "").trim(),
+      email: normalizeEmail(String(checkoutEmail || "")),
+      phone: String(phone || "").trim(),
+      address: String(address || "").trim(),
+      city: String(city || "").trim(),
+      country: String(country || "Ghana"),
     };
 
     // Validate customer
-    if (!customer.email?.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) {
-      return NextResponse.json({ success: false, message: "Valid email is required" }, { status: 400 });
+    if (!customer.fullName) {
+      return NextResponse.json({ success: false, message: "Full name is required." }, { status: 400 });
     }
-    if (!customer.phone || customer.phone.length < 10) {
-      return NextResponse.json({ success: false, message: "Valid phone number is required" }, { status: 400 });
+    if (!isPlausibleEmail(customer.email)) {
+      return NextResponse.json({ success: false, message: "Enter a valid email address." }, { status: 400 });
     }
+    const phoneDigits = normalizePhone(customer.phone);
+    if (!/^[235][0-9]{8}$/.test(phoneDigits)) {
+      return NextResponse.json({ success: false, message: "Enter a valid Ghana mobile number." }, { status: 400 });
+    }
+    if (!customer.address) {
+      return NextResponse.json({ success: false, message: "Delivery address is required." }, { status: 400 });
+    }
+    if (!customer.city) {
+      return NextResponse.json({ success: false, message: "City or town is required." }, { status: 400 });
+    }
+    // normalize stored phone to E.164 for Paystack/records
+    customer.phone = "+233" + phoneDigits;
 
     // Get cart items
     const cartItems = await Cart.find({ userId: authUser.id }).populate({ path: "drinkId", strictPopulate: false });
